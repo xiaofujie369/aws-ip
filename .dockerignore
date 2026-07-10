@@ -1,0 +1,10 @@
+.git
+.github
+.env
+data
+backups
+**/node_modules
+**/dist
+**/*.exe
+**/*.log
+DESIGN(5).md

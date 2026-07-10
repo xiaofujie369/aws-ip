@@ -1,0 +1,153 @@
+name: aws-auto-ip-recovery
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: awsair/backend:${APP_VERSION:-dev}
+  env_file: .env
+  networks: [backend]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging: &logging
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  mysql:
+    build:
+      context: .
+      dockerfile: deploy/mysql/Dockerfile
+    image: awsair/mysql:8.4.10-hardened
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: UTC
+    command: ["mysqld","--character-set-server=utf8mb4","--collation-server=utf8mb4_0900_ai_ci","--default-time-zone=+00:00","--skip-log-bin"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks: [backend]
+    restart: unless-stopped
+    user: "mysql"
+    healthcheck:
+      test: ["CMD-SHELL","mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  redis:
+    image: redis:7.4.9-alpine3.21
+    command: ["redis-server","--appendonly","yes","--save","60","1"]
+    volumes: [redis-data:/data]
+    networks: [backend]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD,"redis-cli","ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: [migrate,up]
+    restart: "no"
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  awsair-api:
+    <<: *app
+    command: [api]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD,"wget","-q","-O","-","http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  awsair-scheduler:
+    <<: *app
+    command: [scheduler]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  awsair-worker:
+    <<: *app
+    command: [worker]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  awsair-web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: awsair/web:${APP_VERSION:-dev}
+    networks: [edge,backend]
+    ports: ["127.0.0.1:${HTTP_PORT:-8080}:8080"]
+    depends_on:
+      awsair-api: {condition: service_healthy}
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    tmpfs: [/var/cache/nginx,/var/run]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD,"wget","-q","-O","-","http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  caddy:
+    build:
+      context: .
+      dockerfile: deploy/caddy/Dockerfile
+    image: awsair/caddy:2.11.4-hardened
+    profiles: [caddy]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    ports: ["80:8080","443:8443","443:8443/udp"]
+    depends_on:
+      awsair-web: {condition: service_healthy}
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD,"wget","-q","-O","-","http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+networks:
+  edge: {}
+  backend: {internal: true}
+volumes:
+  mysql-data: {}
+  redis-data: {}
+  caddy-data: {}
+  caddy-config: {}

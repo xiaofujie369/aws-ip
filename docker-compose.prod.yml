@@ -1,0 +1,16 @@
+services:
+  awsair-api:
+    deploy:
+      resources: {limits: {cpus: "1.0", memory: 512M}, reservations: {memory: 128M}}
+  awsair-scheduler:
+    deploy:
+      resources: {limits: {cpus: "0.5", memory: 256M}, reservations: {memory: 64M}}
+  awsair-worker:
+    deploy:
+      resources: {limits: {cpus: "2.0", memory: 1G}, reservations: {memory: 128M}}
+  mysql:
+    deploy:
+      resources: {limits: {cpus: "2.0", memory: 2G}, reservations: {memory: 512M}}
+  redis:
+    deploy:
+      resources: {limits: {cpus: "0.5", memory: 256M}, reservations: {memory: 64M}}

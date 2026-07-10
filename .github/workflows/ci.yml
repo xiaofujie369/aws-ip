@@ -1,0 +1,62 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4.10
+        env: {MYSQL_ROOT_PASSWORD: root-test-password, MYSQL_DATABASE: awsair, MYSQL_USER: awsair, MYSQL_PASSWORD: app-test-password}
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot-test-password --silent"
+          --health-interval=10s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7.4.9-alpine3.21
+        ports: ['6379:6379']
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Script permissions and shell analysis
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          test -z "$(git ls-files -s '*.sh' | awk '$1 != "100755" {print $4}')"
+          shellcheck scripts/*.sh ./*.sh
+          bash -n scripts/*.sh ./*.sh
+      - name: Debian and Ubuntu derivative detection
+        run: |
+          mkdir -p "$RUNNER_TEMP/platform"
+          printf 'ID=deepin\nID_LIKE=debian\nPRETTY_NAME="Deepin vendor image"\nVERSION_CODENAME=beige\n' > "$RUNNER_TEMP/platform/deepin"
+          printf '12.12\n' > "$RUNNER_TEMP/platform/debian12"
+          AWSAIR_OS_RELEASE_FILE="$RUNNER_TEMP/platform/deepin" AWSAIR_DEBIAN_VERSION_FILE="$RUNNER_TEMP/platform/debian12" scripts/install.sh --check-platform | grep 'debian/bookworm'
+          printf 'ID=linuxmint\nID_LIKE="ubuntu debian"\nPRETTY_NAME="Linux Mint"\nUBUNTU_CODENAME=noble\n' > "$RUNNER_TEMP/platform/mint"
+          AWSAIR_OS_RELEASE_FILE="$RUNNER_TEMP/platform/mint" AWSAIR_DEBIAN_VERSION_FILE="$RUNNER_TEMP/platform/missing" scripts/install.sh --check-platform | grep 'ubuntu/noble'
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.26.x', cache-dependency-path: backend/go.sum}
+      - uses: actions/setup-node@v4
+        with: {node-version: '24.18.0', cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - name: Backend format
+        run: test -z "$(gofmt -l backend probe-agent)"
+      - name: Backend test and vet
+        run: cd backend && go test -race ./... && go vet ./...
+      - name: Probe agent test and vet
+        run: cd probe-agent && go test -race ./... && go vet ./...
+      - name: Migration integration
+        env:
+          DATABASE_DSN: awsair:app-test-password@tcp(127.0.0.1:3306)/awsair?charset=utf8mb4&parseTime=true&loc=UTC
+          REDIS_URL: redis://127.0.0.1:6379/0
+          SESSION_SECRET: ci-session-secret-at-least-32-characters
+          ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: cd backend && go run ./cmd/awsair migrate up && go run ./cmd/awsair migrate status
+      - name: Frontend
+        run: cd frontend && npm ci && npm run lint && npm run build
+      - name: Compose config
+        run: cp .env.example .env && sed -i 's/CHANGE_ME_DATABASE_PASSWORD/app-test-password/g;s/CHANGE_ME_ROOT_PASSWORD/root-test-password/g;s/CHANGE_ME_TO_AT_LEAST_32_RANDOM_CHARACTERS/ci-session-secret-at-least-32-characters/g;s#CHANGE_ME_TO_A_BASE64_ENCODED_32_BYTE_KEY#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=#g;s/CHANGE_ME_TO_A_STRONG_INITIAL_PASSWORD/ci-initial-password-long/g' .env && docker compose config -q
+      - name: Images
+        run: docker compose build
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with: {scan-type: fs, scan-ref: ., severity: CRITICAL,HIGH, exit-code: '1'}

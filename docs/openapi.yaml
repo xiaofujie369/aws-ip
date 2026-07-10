@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info: {title: AWS Auto IP Recovery API, version: 0.1.0}
+servers: [{url: /api/v1}]
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+    session: {type: apiKey, in: cookie, name: awsair_session}
+  schemas:
+    Error: {type: object, properties: {error: {type: object, properties: {code: {type: string}, message: {type: string}}}}}
+security: [{session: []}, {bearer: []}]
+paths:
+  /auth/login: {post: {security: [], summary: Create local administrator session, responses: {'200': {description: Authenticated}, '401': {description: Invalid credentials}}}}
+  /auth/me: {get: {summary: Current user, responses: {'200': {description: User}}}}
+  /auth/logout: {post: {summary: Revoke current session, responses: {'204': {description: Revoked}}}}
+  /auth/change-password: {post: {summary: Change password and revoke sessions, responses: {'204': {description: Changed}}}}
+  /dashboard: {get: {summary: Dashboard counters, responses: {'200': {description: Counters}}}}
+  /instances: {get: {summary: List instances, responses: {'200': {description: Instances}}}, post: {summary: Register instance, responses: {'201': {description: Instance}}}}
+  /instances/{id}: {parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}], get: {summary: Instance detail, responses: {'200': {description: Instance}}}, put: {summary: Update instance and policy, responses: {'200': {description: Instance}}}, delete: {summary: Remove only from controller, responses: {'204': {description: Removed}}}}
+  /instances/{id}/preflight: {post: {summary: Validate rotation eligibility, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: {'200': {description: Eligibility}}}}
+  /instances/{id}/check: {post: {summary: Queue check, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: {'202': {description: Queued}}}}
+  /instances/{id}/recover: {post: {summary: Queue safe recovery, parameters: [{name: id, in: path, required: true, schema: {type: string}}, {name: Idempotency-Key, in: header, required: true, schema: {type: string}}], responses: {'202': {description: Queued}}}}
+  /instances/{id}/start: {post: {summary: Manual start, responses: {'202': {description: Requested}}}}
+  /instances/{id}/stop: {post: {summary: Manual graceful stop, responses: {'202': {description: Requested}}}}
+  /instances/{id}/sync-dns: {post: {summary: Synchronize DNS to current IP, responses: {'200': {description: Results}}}}
+  /aws-accounts: {get: {summary: List masked AWS accounts, responses: {'200': {description: Accounts}}}, post: {summary: Add encrypted AWS credentials, responses: {'201': {description: Created}}}}
+  /cloudflare-accounts: {get: {summary: List masked Cloudflare accounts, responses: {'200': {description: Accounts}}}, post: {summary: Add encrypted Cloudflare token, responses: {'201': {description: Created}}}}
+  /probe-agents: {get: {summary: List agents, responses: {'200': {description: Agents}}}, post: {summary: Create agent and return token once, responses: {'201': {description: Created}}}}
+  /audit-logs: {get: {summary: Append-only audit log, responses: {'200': {description: Audit entries}}}}
+  /system/health: {get: {summary: Dependency readiness, responses: {'200': {description: Ready}, '503': {description: Not ready}}}}
+  /system/version: {get: {security: [], summary: Build version, responses: {'200': {description: Version}}}}

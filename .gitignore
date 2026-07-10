@@ -1,0 +1,15 @@
+.env
+data/
+backups/
+*.log
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+backend/awsair
+probe-agent/awsair-probe
+.idea/
+.vscode/
+coverage.out
+DESIGN(5).md

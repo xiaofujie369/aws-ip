@@ -1,0 +1,16 @@
+{
+  email {$ACME_EMAIL}
+  admin 0.0.0.0:2019
+  http_port 8080
+  https_port 8443
+}
+{$APP_DOMAIN} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy same-origin
+  }
+  reverse_proxy awsair-web:8080
+}
