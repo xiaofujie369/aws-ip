@@ -60,7 +60,9 @@ while (($#)); do
   esac
 done
 
-[[ "$PORT" =~ ^[0-9]+$ ]] && ((PORT >= 1 && PORT <= 65535)) || die "invalid HTTP port: $PORT"
+if [[ ! "$PORT" =~ ^[0-9]+$ ]] || ((PORT < 1 || PORT > 65535)); then
+  die "invalid HTTP port: $PORT"
+fi
 [[ "$EMAIL" == *@*.* ]] || die "invalid administrator email"
 [[ -r "$OS_RELEASE_FILE" ]] || die "$OS_RELEASE_FILE is missing"
 

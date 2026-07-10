@@ -19,7 +19,7 @@ jobs:
         ports: ['6379:6379']
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Script permissions and shell analysis
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck
@@ -34,9 +34,9 @@ jobs:
           AWSAIR_OS_RELEASE_FILE="$RUNNER_TEMP/platform/deepin" AWSAIR_DEBIAN_VERSION_FILE="$RUNNER_TEMP/platform/debian12" scripts/install.sh --check-platform | grep 'debian/bookworm'
           printf 'ID=linuxmint\nID_LIKE="ubuntu debian"\nPRETTY_NAME="Linux Mint"\nUBUNTU_CODENAME=noble\n' > "$RUNNER_TEMP/platform/mint"
           AWSAIR_OS_RELEASE_FILE="$RUNNER_TEMP/platform/mint" AWSAIR_DEBIAN_VERSION_FILE="$RUNNER_TEMP/platform/missing" scripts/install.sh --check-platform | grep 'ubuntu/noble'
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with: {go-version: '1.26.x', cache-dependency-path: backend/go.sum}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with: {node-version: '24.18.0', cache: npm, cache-dependency-path: frontend/package-lock.json}
       - name: Backend format
         run: test -z "$(gofmt -l backend probe-agent)"
