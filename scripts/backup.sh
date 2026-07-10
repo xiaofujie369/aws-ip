@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd);cd "$ROOT"
-# shellcheck disable=SC1091 -- .env is generated at installation time.
+# .env is generated at installation time.
+# shellcheck disable=SC1091
 source .env
 BACKUP_DIR=${BACKUP_DIR:-$ROOT/backups};KEEP=${BACKUP_KEEP:-14};mkdir -p "$BACKUP_DIR";chmod 700 "$BACKUP_DIR"
 stamp=$(date -u +%Y%m%d-%H%M%S);tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
